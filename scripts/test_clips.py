@@ -19,11 +19,15 @@ CLIPS = {
 }
 
 if __name__ == "__main__":
-    backends = sys.argv[1:] or ["fun13b"]
+    args = sys.argv[1:]
+    only = [a[6:] for a in args if a.startswith("--only=")]          # e.g. --only=whip
+    backends = [a for a in args if not a.startswith("--")] or ["fun13b"]
     r = gpu.acquire()   # Forge family takes the whole GPU: pipeline model evicted, ComfyUI started
     print("GPU session:", "started" if r["started_session"] else "already held", "evicted", r["evicted"], flush=True)
     for be in backends:
         for name, (still, prompt) in CLIPS.items():
+            if only and name not in only:
+                continue
             t = time.time()
             img = comfy.upload_image(STILLS + still + ".png")
             pid = comfy.queue(workflows.build(be, img, prompt, seconds=3, seed=7, prefix="videoforge/%s_%s" % (be, name)))

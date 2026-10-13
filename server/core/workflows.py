@@ -13,6 +13,9 @@ BACKENDS = {
                "width": 832, "height": 480, "fps": 16, "steps": 30, "cfg": 6.0, "shift": 8.0},
     "ti2v5b": {"label": "Wan 2.2 TI2V 5B (better)", "unet": "wan2.2_ti2v_5B_fp16.safetensors", "vae": "wan2.2_vae.safetensors",
                "width": 960, "height": 544, "fps": 24, "steps": 24, "cfg": 5.0, "shift": 8.0},
+    "i2v14b": {"label": "Wan 2.2 I2V 14B (best, slow)", "unet": "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors",
+               "unet_low": "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors", "vae": "wan_2.1_vae.safetensors",
+               "width": 832, "height": 480, "fps": 16, "steps": 20, "cfg": 3.5, "shift": 8.0},
 }
 TEXT_ENCODER = "umt5_xxl_fp8_e4m3fn_scaled.safetensors"
 
@@ -35,6 +38,8 @@ def build(backend, image_name, prompt, seconds=3.0, seed=1, prefix="videoforge/c
         "6": {"class_type": "CLIPTextEncode", "inputs": {"text": negative, "clip": ["2", 0]}},
         "8": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["1", 0], "shift": b["shift"]}},
     }
+    if backend == "i2v14b":
+        return _build_14b(g, b, n, seed, prefix)
     if backend == "fun13b":
         g["7"] = {"class_type": "WanFunInpaintToVideo", "inputs": {
             "positive": ["5", 0], "negative": ["6", 0], "vae": ["3", 0], "width": b["width"], "height": b["height"],
@@ -48,6 +53,31 @@ def build(backend, image_name, prompt, seconds=3.0, seed=1, prefix="videoforge/c
         "model": ["8", 0], "seed": int(seed), "steps": b["steps"], "cfg": b["cfg"], "sampler_name": "uni_pc", "scheduler": "simple",
         "positive": pos, "negative": neg, "latent_image": lat, "denoise": 1.0}}
     g["10"] = {"class_type": "VAEDecode", "inputs": {"samples": ["9", 0], "vae": ["3", 0]}}
+    g["11"] = {"class_type": "CreateVideo", "inputs": {"images": ["10", 0], "fps": float(b["fps"])}}
+    g["12"] = {"class_type": "SaveVideo", "inputs": {"video": ["11", 0], "filename_prefix": prefix, "format": "mp4", "codec": "h264"}}
+    return g
+
+
+def _build_14b(g, b, n, seed, prefix):
+    """Wan 2.2 14B image-to-video is two experts: the high-noise model lays out composition and motion for the
+    first half of the steps, the low-noise model then refines detail. Two KSamplerAdvanced passes share one
+    schedule (leftover noise handed from the first to the second)."""
+    half = b["steps"] // 2
+    g["8"] = {"class_type": "ModelSamplingSD3", "inputs": {"model": ["1", 0], "shift": b["shift"]}}
+    g["13"] = {"class_type": "UNETLoader", "inputs": {"unet_name": b["unet_low"], "weight_dtype": "default"}}
+    g["14"] = {"class_type": "ModelSamplingSD3", "inputs": {"model": ["13", 0], "shift": b["shift"]}}
+    g["7"] = {"class_type": "WanImageToVideo", "inputs": {
+        "positive": ["5", 0], "negative": ["6", 0], "vae": ["3", 0], "width": b["width"], "height": b["height"],
+        "length": n, "batch_size": 1, "start_image": ["4", 0]}}
+    common = {"cfg": b["cfg"], "sampler_name": "euler", "scheduler": "simple", "positive": ["7", 0], "negative": ["7", 1],
+              "noise_seed": int(seed), "steps": b["steps"]}
+    g["9"] = {"class_type": "KSamplerAdvanced", "inputs": {
+        **common, "model": ["8", 0], "add_noise": "enable", "latent_image": ["7", 2], "start_at_step": 0, "end_at_step": half,
+        "return_with_leftover_noise": "enable"}}
+    g["15"] = {"class_type": "KSamplerAdvanced", "inputs": {
+        **common, "model": ["14", 0], "add_noise": "disable", "latent_image": ["9", 0], "start_at_step": half, "end_at_step": 10000,
+        "return_with_leftover_noise": "disable"}}
+    g["10"] = {"class_type": "VAEDecode", "inputs": {"samples": ["15", 0], "vae": ["3", 0]}}
     g["11"] = {"class_type": "CreateVideo", "inputs": {"images": ["10", 0], "fps": float(b["fps"])}}
     g["12"] = {"class_type": "SaveVideo", "inputs": {"video": ["11", 0], "filename_prefix": prefix, "format": "mp4", "codec": "h264"}}
     return g
