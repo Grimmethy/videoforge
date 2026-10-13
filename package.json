@@ -1,0 +1,11 @@
+{
+  "name": "videoforge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Text/image-to-video with Wan 2.1: segment chaining, motion-overlap continuation, ffmpeg stitching. Standalone local app embedded as an Agent Manager dashboard tab; NOT an agent-manager task-source plugin. register.js is a documented no-op so it can be listed in plugins.json. The app itself is Python (server/) + a static web UI (web/). STUB: no functionality yet, the tab shows the spec and backlog.",
+  "license": "MIT",
+  "main": "register.js",
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}
