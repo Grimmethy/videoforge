@@ -1,4 +1,4 @@
-"""VideoForge -- Flask backend (STUB).
+"""VideoForge -- Flask backend.
 
 Text/image-to-video with Wan 2.1: segment chaining, motion-overlap continuation, ffmpeg stitching.
 
@@ -10,14 +10,22 @@ and is embedded as an <iframe> in the agent-manager dashboard (Forges group).
 
 import os
 import re
+import sys
 
-from flask import Flask, jsonify, send_from_directory
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from flask import Flask, jsonify, send_file, send_from_directory  # noqa: E402
+
+from core import comfy, workflows  # noqa: E402
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(_HERE)
 WEB_DIR = os.path.join(ROOT, "web")
 BACKLOG = os.path.join(ROOT, "Docs", "BACKLOG.md")
 PORT = int(os.environ.get("VIDEOFORGE_PORT", "7438"))
+OUT = os.environ.get("VIDEOFORGE_OUT") or os.path.join(ROOT, "output")
+FINDINGS = os.path.join(ROOT, "Docs", "TEST_CLIPS.md")
+STORYFORGE_STILLS = (os.environ.get("STORYFORGE_URL") or "http://localhost:7437").rstrip("/") + "/api/stories/enough/shots/goat/%s/image"
 
 INFO = {
     "tagline": "Text/image-to-video with Wan 2.1: segment chaining, motion-overlap continuation, ffmpeg stitching",
@@ -98,17 +106,50 @@ def static_files(path):
 
 @app.route("/api/health")
 def health():
-    return jsonify({"ok": True, "app": "videoforge", "stub": True})
+    return jsonify({"ok": True, "app": "videoforge", "stub": False})
 
 
 @app.route("/api/videoforge/config")
 def config():
-    return jsonify({**INFO, "url": os.environ.get("VIDEOFORGE_URL", "http://localhost:%d" % PORT), "stub": True})
+    return jsonify({**INFO, "url": os.environ.get("VIDEOFORGE_URL", "http://localhost:%d" % PORT), "stub": False})
 
 
 @app.route("/api/backlog")
 def backlog():
     return jsonify(read_backlog())
+
+
+CLIP_RE = re.compile(r"^([a-z0-9]+)_([a-z0-9_]+)\.mp4$")
+STILL_OF = {"torch": "break_torch", "whip": "d02_blow", "doorway": "d01_bell"}
+
+
+@app.route("/api/clips")
+def clips():
+    """Test clips under output/tests as {name, still_url, takes:[{backend, label, url, bytes}]}, plus the findings text."""
+    d = os.path.join(OUT, "tests")
+    by_name = {}
+    for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        m = CLIP_RE.match(f)
+        if m and m.group(1) in workflows.BACKENDS:
+            be, name = m.groups()
+            by_name.setdefault(name, []).append({"backend": be, "label": workflows.BACKENDS[be]["label"], "file": f,
+                                                 "url": "/api/clips/" + f, "bytes": os.path.getsize(os.path.join(d, f))})
+    findings = ""
+    if os.path.isfile(FINDINGS):
+        with open(FINDINGS, encoding="utf-8") as fh:
+            findings = fh.read()
+    return jsonify({"clips": [{"name": n, "still": STORYFORGE_STILLS % STILL_OF[n] if n in STILL_OF else "", "takes": t}
+                              for n, t in by_name.items()],
+                    "backends": {k: v["label"] for k, v in workflows.BACKENDS.items()},
+                    "comfy_up": comfy.up(), "findings": findings})
+
+
+@app.route("/api/clips/<name>")
+def clip_file(name):
+    p = os.path.join(OUT, "tests", name)
+    if not CLIP_RE.match(name) or not os.path.isfile(p):
+        return jsonify({"error": "not found"}), 404
+    return send_file(p, mimetype="video/mp4", conditional=True)
 
 
 def _not_built(*_a, **_k):
