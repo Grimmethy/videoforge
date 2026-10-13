@@ -4,7 +4,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
-from core import comfy, workflows  # noqa: E402
+from core import comfy, gpu, workflows  # noqa: E402
 
 STILLS = "/media/model-cache/github/storyforge/StoryImages/enough/goat/"
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "output", "tests")
@@ -20,14 +20,15 @@ CLIPS = {
 
 if __name__ == "__main__":
     backends = sys.argv[1:] or ["fun13b"]
-    if not comfy.up():
-        sys.exit("ComfyUI is not running on %s" % comfy.COMFY_URL)
+    r = gpu.acquire()   # Forge family takes the whole GPU: pipeline model evicted, ComfyUI started
+    print("GPU session:", "started" if r["started_session"] else "already held", "evicted", r["evicted"], flush=True)
     for be in backends:
         for name, (still, prompt) in CLIPS.items():
             t = time.time()
             img = comfy.upload_image(STILLS + still + ".png")
             pid = comfy.queue(workflows.build(be, img, prompt, seconds=3, seed=7, prefix="videoforge/%s_%s" % (be, name)))
-            hist = comfy.wait(pid)
+            hist = comfy.wait(pid, on_tick=lambda t: gpu.heartbeat() if int(t) % 30 < 3 else None)
             dest = os.path.join(OUT, "%s_%s.mp4" % (be, name))
             comfy.fetch_output(hist, dest)
             print("%-8s %-8s %5.0fs -> %s" % (be, name, time.time() - t, dest), flush=True)
+    gpu.release()   # stops ComfyUI and hands the card back to the pipeline
