@@ -14,7 +14,7 @@ class StubTests(unittest.TestCase):
 
     def test_config_lists_planned_contract(self):
         j = self.c.get("/api/videoforge/config").get_json()
-        self.assertTrue(j["stub"])
+        self.assertFalse(j["stub"])
         self.assertGreaterEqual(len(j["routes"]), 1)
 
     def test_backlog_parsed(self):
@@ -41,3 +41,21 @@ class StubTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ClipsTests(unittest.TestCase):
+    def test_clips_lists_takes_per_backend_and_streams_them(self):
+        import tempfile
+        d = tempfile.mkdtemp()
+        os.makedirs(os.path.join(d, "tests"))
+        open(os.path.join(d, "tests", "fun13b_torch.mp4"), "wb").write(b"x" * 10)
+        open(os.path.join(d, "tests", "ti2v5b_torch.mp4"), "wb").write(b"y" * 20)
+        open(os.path.join(d, "tests", "bogus_torch.mp4"), "wb").write(b"z")
+        forge.OUT = d
+        c = forge.app.test_client()
+        j = c.get("/api/clips").get_json()
+        torch = [x for x in j["clips"] if x["name"] == "torch"][0]
+        self.assertEqual(sorted(t["backend"] for t in torch["takes"]), ["fun13b", "ti2v5b"])
+        self.assertEqual(c.get("/api/clips/fun13b_torch.mp4").status_code, 200)
+        self.assertEqual(c.get("/api/clips/..%2Fx.mp4").status_code, 404)
+        self.assertEqual(c.get("/api/clips/nope_torch.mp4").status_code, 404)
