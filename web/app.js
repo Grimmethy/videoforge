@@ -17,9 +17,17 @@ async function clips() {
   $('clips').innerHTML = `<table style="width:100%"><tr><th></th><th>Still</th>${bes.map(b => `<th>${esc(j.backends[b])}</th>`).join('')}</tr>` + j.clips.map(c => `<tr><td><b>${esc(c.name)}</b></td>
     <td>${c.still ? `<img src="${esc(c.still)}" style="width:100%;border-radius:6px">` : ''}</td>` + bes.map(b => {
       const t = c.takes.find(x => x.backend === b);
-      return `<td>${t ? `<video src="${esc(t.url)}" controls autoplay loop muted playsinline style="width:100%;border-radius:6px;background:#000"></video><div class="muted">${(t.bytes / 1048576).toFixed(1)} MB · ${new Date(t.mtime * 1000).toLocaleString()}</div>` : '<span class="muted">not rendered yet</span>'}</td>`;
+      return `<td>${t ? `<video src="${esc(t.url)}" controls preload="none" loop muted playsinline style="width:100%;border-radius:6px;background:#000"></video><div class="muted">${(t.bytes / 1048576).toFixed(1)} MB · ${new Date(t.mtime * 1000).toLocaleString()} <button class="small" data-del="${esc(t.file)}">Delete</button></div>` : '<span class="muted">not rendered yet</span>'}</td>`;
     }).join('') + '</tr>').join('') + '</table>';
+  document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    if (!confirm('Delete ' + b.dataset.del + '? This cannot be undone.')) return;
+    const r = await fetch('/api/clips/' + encodeURIComponent(b.dataset.del), {method: 'DELETE'});
+    if (!r.ok) alert((await r.json().catch(() => ({}))).error || 'delete failed');
+    clips();
+  });
+  // play one video at a time: starting one pauses the others
+  document.querySelectorAll('#clips video').forEach(v => v.onplay = () => document.querySelectorAll('#clips video').forEach(o => { if (o !== v) o.pause(); }));
   $('findings').textContent = j.findings;
 }
-clips(); setInterval(clips, 30000);
+clips();   // reload the page to refresh; no auto-refresh, which would rebuild (and stop) a playing video
 load();

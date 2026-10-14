@@ -146,6 +146,17 @@ def clips():
                     "comfy_up": comfy.up(), "findings": findings})
 
 
+@app.route("/api/clips/<name>", methods=["DELETE"])
+def clip_delete(name):
+    """Delete one test clip (only files this page lists: output/tests/<backend>_<name>.mp4)."""
+    m = CLIP_RE.match(name)
+    p = os.path.join(OUT, "tests", name)
+    if not m or m.group(1) not in workflows.BACKENDS or not os.path.isfile(p):
+        return jsonify({"error": "not found"}), 404
+    os.remove(p)
+    return jsonify({"deleted": name})
+
+
 @app.route("/api/clips/<name>")
 def clip_file(name):
     p = os.path.join(OUT, "tests", name)

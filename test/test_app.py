@@ -59,3 +59,25 @@ class ClipsTests(unittest.TestCase):
         self.assertEqual(c.get("/api/clips/fun13b_torch.mp4").status_code, 200)
         self.assertEqual(c.get("/api/clips/..%2Fx.mp4").status_code, 404)
         self.assertEqual(c.get("/api/clips/nope_torch.mp4").status_code, 404)
+
+
+class DeleteTests(unittest.TestCase):
+    def test_delete_removes_only_listed_clips(self):
+        import tempfile
+        d = tempfile.mkdtemp()
+        os.makedirs(os.path.join(d, "tests"))
+        keep = os.path.join(d, "tests", "i2v14b_whip.mp4")
+        gone = os.path.join(d, "tests", "ti2v5b_whip.mp4")
+        other = os.path.join(d, "tests", "notes.txt")
+        for p in (keep, gone, other):
+            open(p, "wb").write(b"x")
+        forge.OUT = d
+        c = forge.app.test_client()
+        self.assertEqual(c.delete("/api/clips/ti2v5b_whip.mp4").status_code, 200)
+        self.assertFalse(os.path.exists(gone))
+        self.assertTrue(os.path.exists(keep))
+        self.assertEqual(c.delete("/api/clips/ti2v5b_whip.mp4").status_code, 404)      # already gone
+        self.assertEqual(c.delete("/api/clips/notes.txt").status_code, 404)             # not a clip
+        self.assertEqual(c.delete("/api/clips/bogus_whip.mp4").status_code, 404)        # unknown backend
+        self.assertIn(c.delete("/api/clips/..%2Fa.mp4").status_code, (404, 405))   # never 200
+        self.assertTrue(os.path.exists(other))
