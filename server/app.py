@@ -219,8 +219,8 @@ def stills():
         with urllib.request.urlopen(STORYFORGE_URL + "/api/stories/enough/timeline?cast=goat", timeout=10) as r:
             tl = json.loads(r.read())
         out += [{"source": "StoryForge", "name": x["id"], "path": x["image"]} for x in tl.get("shots", [])]
-    except Exception:
-        pass
+    except Exception as e:
+        app.logger.warning("StoryForge stills unavailable (%s): %s", e.__class__.__name__, e)   # still answer with SceneForge's
     if os.path.isdir(SCENEFORGE_EXPORTS):
         out += [{"source": "SceneForge", "name": f[:-4], "path": os.path.join(SCENEFORGE_EXPORTS, f)}
                 for f in sorted(os.listdir(SCENEFORGE_EXPORTS)) if f.lower().endswith(".png")]
