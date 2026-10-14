@@ -176,6 +176,18 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.c.get("/api/stills/file?path=" + still("outside.png")).status_code, 404)   # tmp is not a root
         self.assertEqual(self.c.get("/api/stills/file").status_code, 404)
 
+    def test_stills_logs_a_warning_when_storyforge_is_down_and_still_answers(self):
+        old = forge.STORYFORGE_URL
+        forge.STORYFORGE_URL = "http://127.0.0.1:9"      # nothing listens on the discard port
+        try:
+            with self.assertLogs(forge.app.logger, "WARNING") as cm:
+                r = self.c.get("/api/stills")
+        finally:
+            forge.STORYFORGE_URL = old
+        self.assertEqual(r.status_code, 200)
+        self.assertIsInstance(r.get_json(), list)
+        self.assertTrue(any("StoryForge" in line for line in cm.output))
+
 
 class WorkflowStillWorks(unittest.TestCase):
     def test_backends_present(self):
