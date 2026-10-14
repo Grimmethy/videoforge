@@ -20,7 +20,7 @@ CLIPS = {
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    only = [a[6:] for a in args if a.startswith("--only=")]          # e.g. --only=whip
+    only = [a[len("--only="):] for a in args if a.startswith("--only=")]          # e.g. --only=whip
     backends = [a for a in args if not a.startswith("--")] or ["fun13b"]
     r = gpu.acquire()   # Forge family takes the whole GPU: pipeline model evicted, ComfyUI started
     print("GPU session:", "started" if r["started_session"] else "already held", "evicted", r["evicted"], flush=True)

@@ -14,3 +14,11 @@ Wan 2.2 TI2V 5B (960x544, 24 fps, ~10 min per clip on this shared GPU):
 Read so far: 5B is the one to build on. Quiet single-character shots work now; big action and two-character contact need
 shorter clips, a stronger motion prompt, or layered/puppet animation (SceneForge sprites). Next: try 2 s clips, other seeds,
 motion-strength wording, and first+last-frame clips for the action beats.
+
+Wan 2.2 I2V 14B, two experts, fp8 (832x480, 16 fps, 20 steps, whip only) -- 14 min for 3 s, GPU session held, RAM stayed > 2 GB:
+- Whip: the best identity so far. Pig and goat keep their species, faces and clothes for the whole clip; the 5B version turned
+  the goat's face into a pig muzzle by the end. Motion between the two characters is physically coherent (pig lunges and
+  swings, goat recoils).
+- Still wrong: it does not do the beat we asked for (pig bends and lashes low instead of cracking overhead), the camera drifts so
+  the goat leaves frame, and the prompt's "dust kicks up" takes over the last third. Next: "static locked-off camera", drop the dust
+  wording, more explicit staging, other seeds. Cost is ~1.4x the 5B run, not the 3-4x I feared.
