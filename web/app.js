@@ -15,14 +15,20 @@ const say = t => { $('msg').textContent = t || ''; };
 const fail = e => { say(''); alert(e.message || e); };
 const ETA = {fun13b: '~3 min', ti2v5b: '~10 min', i2v14b: '~15 min'};
 
-const S = {opts: null, shots: [], id: null, shot: null, clips: [], dirty: false, shownClips: ''};
+const {newlyDone, visibleJobs, stillUrl} = window.VFLogic;
+const S = {opts: null, shots: [], id: null, shot: null, clips: [], dirty: false, shownClips: '', seenDone: new Set(), stillVer: 0, jobsHtml: ''};
 
 // ---- shot list ---------------------------------------------------------------------------------------
-async function loadShots(pick) {
-  S.shots = await api('/api/shots');
+function renderShotList(pick) {
   $('shotList').innerHTML = S.shots.map(s => `<div class="shotitem ${s.id === (pick || S.id) ? 'on' : ''}" data-id="${esc(s.id)}">
     <img src="${s.still ? `/api/shots/${esc(s.id)}/still` : ''}" alt=""><div><b>${esc(s.title)}</b><div class="muted">${s.clips} take${s.clips === 1 ? '' : 's'}</div></div></div>`).join('');
   document.querySelectorAll('.shotitem').forEach(el => el.onclick = () => openShot(el.dataset.id));
+}
+// Re-read the list (counts, thumbnails) WITHOUT reopening the open shot: reopening rebuilds the whole editor.
+async function refreshList() { S.shots = await api('/api/shots'); renderShotList(); }
+async function loadShots(pick) {
+  S.shots = await api('/api/shots');
+  renderShotList(pick);
   if (pick) await openShot(pick);
   else if (!S.id && S.shots.length) await openShot(S.shots[0].id);
 }
@@ -35,15 +41,16 @@ $('newShot').onclick = async () => {
 async function openShot(id) {
   if (S.dirty && id !== S.id && !confirm('Discard unsaved edits to this shot?')) return;
   const s = await api('/api/shots/' + id);
-  S.id = id; S.shot = s; S.clips = s.clips; S.dirty = false; S.shownClips = '';
+  S.id = id; S.shot = s; S.clips = s.clips; S.dirty = false; S.shownClips = ''; S.seenDone = new Set(); S.seeded = false;
   document.querySelectorAll('.shotitem').forEach(el => el.classList.toggle('on', el.dataset.id === id));
   renderEditor(); renderTakes(); pollJobs();
 }
 function renderEditor() {
   const s = S.shot, o = S.opts;
+  S.jobsHtml = '';                                  // #jobs is rebuilt empty below; make the next poll repaint it
   $('editor').innerHTML = `<div class="editor">
     <div>
-      <img class="still" id="stillImg" src="${s.still ? `/api/shots/${esc(s.id)}/still?v=${Date.now()}` : ''}" alt="(no still yet)">
+      <img class="still" id="stillImg" src="${esc(stillUrl(s, S.stillVer))}" alt="(no still yet)">
       <div class="bar"><button id="pickStill">${s.still ? 'Change still…' : 'Choose a still…'}</button></div>
       <div class="muted" style="word-break:break-all">${esc(s.still || 'No still yet: pick one from StoryForge or SceneForge.')}</div>
       <label class="f" style="margin-top:10px">Notes<textarea id="fNotes" style="min-height:60px" placeholder="Anything to remember about this shot">${esc(s.notes)}</textarea></label>
@@ -106,12 +113,12 @@ function renderTakes() {
   });
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
     if (!confirm('Delete this take? This cannot be undone.')) return;
-    try { await api(`/api/shots/${S.id}/clips/${b.dataset.del}`, undefined, 'DELETE'); await refreshClips(); } catch (e) { fail(e); }
+    try { await api(`/api/shots/${S.id}/clips/${b.dataset.del}`, undefined, 'DELETE'); await refreshClips(); pollJobs(); } catch (e) { fail(e); }
   });
   // one video at a time
   document.querySelectorAll('.take video').forEach(v => v.onplay = () => document.querySelectorAll('.take video').forEach(o => { if (o !== v) o.pause(); }));
 }
-async function refreshClips() { const s = await api('/api/shots/' + S.id); S.clips = s.clips; renderTakes(); loadShots(S.id).catch(() => {}); }
+async function refreshClips() { const s = await api('/api/shots/' + S.id); S.clips = s.clips; renderTakes(); refreshList().catch(() => {}); }
 
 // ---- jobs --------------------------------------------------------------------------------------------
 let polling = false;
@@ -122,9 +129,12 @@ async function pollJobs() {
       if (!S.id) break;
       const jobs = await api('/api/jobs?shot=' + encodeURIComponent(S.id));
       const el = $('jobs'); if (!el) break;
-      el.innerHTML = jobs.slice(0, 4).map(j => `<div class="job ${j.status}">${j.status === 'done' ? '✓ done' : j.status === 'error' ? '✗ failed' : j.status === 'queued' ? '… queued' : '▶ running'}
+      if (!S.seeded) { jobs.forEach(j => { if (j.status === 'done') S.seenDone.add(j.id); }); S.seeded = true; }   // finished before we looked: not news
+      const fresh = newlyDone(jobs, S.seenDone);
+      if (fresh.length) { fresh.forEach(j => S.seenDone.add(j.id)); await refreshClips(); }
+      const html = visibleJobs(jobs, S.clips.map(c => c.id)).slice(0, 4).map(j => `<div class="job ${j.status}">${j.status === 'done' ? '✓ done' : j.status === 'error' ? '✗ failed' : j.status === 'queued' ? '… queued' : '▶ running'}
         · ${esc(j.params.backend)} · ${esc(j.step)}${j.status === 'running' ? ` · ${Math.floor(j.elapsed_s / 60)}m ${j.elapsed_s % 60}s` : ''}${j.error ? `<div class="err">${esc(j.error)}</div>` : ''}</div>`).join('');
-      if (jobs.some(j => j.status === 'done' && !S.clips.find(c => c.id === j.clip))) await refreshClips();
+      if (html !== S.jobsHtml) { S.jobsHtml = html; el.innerHTML = html; }
       if (!jobs.some(j => j.status === 'queued' || j.status === 'running')) break;
       await sleep(4000);
     }
@@ -139,9 +149,9 @@ async function openPicker() {
   document.querySelectorAll('#pickGrid [data-i]').forEach(el => el.onclick = async () => {
     try {
       S.shot = {...S.shot, ...await api('/api/shots/' + S.id, {still: list[+el.dataset.i].path}, 'PUT')};
-      $('picker').hidden = true; const keep = form(); renderEditor();
+      $('picker').hidden = true; const keep = form(); S.stillVer++; renderEditor();
       Object.entries({fTitle: keep.title, fPrompt: keep.prompt, fNeg: keep.negative, fBackend: keep.backend, fSeconds: keep.seconds, fSeed: keep.seed, fNotes: keep.notes}).forEach(([k, v]) => { $(k).value = v; });
-      renderTakes(); loadShots(S.id).catch(() => {});
+      S.shownClips = ''; renderTakes(); refreshList().catch(() => {}); pollJobs();
     } catch (e) { fail(e); }
   });
 }
