@@ -1,16 +1,13 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>VideoForge</title><link rel="stylesheet" href="style.css"></head><body>
-<h1>🎥 VideoForge <span class="badge">v0.1: test clips only</span></h1>
-<p class="muted" id="tagline"></p>
-<div class="card"><h2>Test clips <span class="muted" id="comfy"></span></h2><p class="muted">Same three stills animated by two Wan models. Left: the still. Press play on one at a time.</p><div id="clips"></div><pre id="findings" class="muted" style="white-space:pre-wrap"></pre></div>
-<div class="card"><h2>Role</h2><p id="role"></p></div>
-<div class="row">
-  <div class="card"><h2>Where it fits</h2><p><b>Phase:</b> <span id="phase"></span></p><p><b>Port:</b> <span id="port"></span></p>
-    <p><b>Consumes:</b> <span id="consumes"></span></p><p><b>Consumed by:</b> <span id="consumed_by"></span></p></div>
-  <div class="card"><h2>Planned contract</h2><table id="routes"></table></div>
+<header><h1>🎥 VideoForge</h1><span class="grow"></span><span id="gpu" class="pill" title="Who holds the GPU right now"></span><span id="msg" class="muted"></span></header>
+<div class="layout">
+  <aside><button id="newShot" class="primary" style="width:100%">+ New shot</button><div id="shotList"></div></aside>
+  <main id="editor"><p class="muted">Pick a shot on the left, or create one.</p></main>
 </div>
-<div class="card"><h2>What to work on</h2><div id="backlog"></div></div>
-<div class="card"><h2>Needs before it works</h2><ul id="deps"></ul><h2>Risks</h2><ul id="risks"></ul></div>
-<p class="muted">Full spec: <code>Docs/PRODUCT_SPEC.md</code> in the repo. Edit <code>Docs/BACKLOG.md</code> to change this list.</p>
+<details class="card"><summary>About VideoForge &amp; backlog</summary><p class="muted" id="tagline"></p><p id="role"></p>
+  <p><b>Consumes:</b> <span id="consumes"></span></p><p><b>Consumed by:</b> <span id="consumed_by"></span></p><div id="backlog"></div>
+  <h3>Needs</h3><ul id="deps"></ul><h3>Risks</h3><ul id="risks"></ul><table id="routes"></table><span id="phase" hidden></span><span id="port" hidden></span></details>
+<div class="modal" id="picker" hidden><div class="mbox"><div class="bar"><b>Pick a still</b><span class="grow"></span><button id="pickClose">Close</button></div><div id="pickGrid" class="pickgrid"></div></div></div>
 <script src="app.js"></script></body></html>

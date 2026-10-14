@@ -15,3 +15,12 @@ Shown in the dashboard tab. `- [ ]` open, `- [x]` done. Edit this file; the tab 
 
 ## Done
 - [x] Stub repo, tab and ports reserved
+
+
+## Shot editor (2026-10-13)
+- [x] Shots with still + editable prompt/negative/model/seconds/seed, render from the page (queue, GPU session, progress), takes keep the exact prompt used, "Use this prompt" to iterate, delete takes/shots
+- [ ] Prompt library / reusable motion phrases ("static locked-off camera", ...) and a camera-move picker
+- [ ] Batch render: N seeds of one shot in one click; compare takes side by side
+- [ ] Chain clips (last frame -> next first frame) for shots longer than 5 s
+- [ ] Send a take to CutForge's timeline (replace the still on that shot)
+- [ ] Upload a still from the page (today: StoryForge shots and SceneForge exports)

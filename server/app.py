@@ -14,18 +14,15 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from flask import Flask, jsonify, send_file, send_from_directory  # noqa: E402
+from flask import Flask, jsonify, request, send_file, send_from_directory  # noqa: E402
 
-from core import comfy, workflows  # noqa: E402
+from core import comfy, gpu, render, store, workflows  # noqa: E402
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(_HERE)
 WEB_DIR = os.path.join(ROOT, "web")
 BACKLOG = os.path.join(ROOT, "Docs", "BACKLOG.md")
 PORT = int(os.environ.get("VIDEOFORGE_PORT", "7438"))
-OUT = os.environ.get("VIDEOFORGE_OUT") or os.path.join(ROOT, "output")
-FINDINGS = os.path.join(ROOT, "Docs", "TEST_CLIPS.md")
-STORYFORGE_STILLS = (os.environ.get("STORYFORGE_URL") or "http://localhost:7437").rstrip("/") + "/api/stories/enough/shots/goat/%s/image"
 
 INFO = {
     "tagline": "Text/image-to-video with Wan 2.1: segment chaining, motion-overlap continuation, ffmpeg stitching",
@@ -45,21 +42,13 @@ INFO = {
         "Long render times make this the last phase; the CutForge motion montage ships first with zero new models."
     ],
     "routes": [
-        {
-            "method": "POST",
-            "path": "/api/clip",
-            "desc": "still or prompt -> short video clip (returns {job_id})"
-        },
-        {
-            "method": "POST",
-            "path": "/api/sequence",
-            "desc": "chain segments with motion-overlap continuation"
-        },
-        {
-            "method": "GET",
-            "path": "/api/job/<id>",
-            "desc": "poll a render job"
-        }
+        {"method": "GET|POST", "path": "/api/shots", "desc": "list / create shots (still + prompt + settings)"},
+        {"method": "GET|PUT|DELETE", "path": "/api/shots/<id>", "desc": "read (with takes) / edit / delete a shot (?clips=1 also deletes its takes)"},
+        {"method": "POST", "path": "/api/shots/<id>/render", "desc": "queue a clip with the editor's current values -> {job_id}; takes the Forge GPU session"},
+        {"method": "GET", "path": "/api/jobs?shot=", "desc": "render jobs and their progress"},
+        {"method": "GET|DELETE", "path": "/api/shots/<id>/clips/<clip>", "desc": "stream / delete one take (its sidecar keeps the prompt used)"},
+        {"method": "GET", "path": "/api/stills", "desc": "pictures to start from: StoryForge shots + SceneForge exports"},
+        {"method": "GET", "path": "/api/gpu", "desc": "who holds the GPU (via PromptForge's GPU broker)"}
     ]
 }
 
@@ -119,50 +108,131 @@ def backlog():
     return jsonify(read_backlog())
 
 
-CLIP_RE = re.compile(r"^([a-z0-9]+)_([a-z0-9_]+)\.mp4$")
-STILL_OF = {"torch": "break_torch", "whip": "d02_blow", "doorway": "d01_bell"}
+# shots, clips, renders -------------------------------------------------------------------------------
+
+STORYFORGE_URL = (os.environ.get("STORYFORGE_URL") or "http://localhost:7437").rstrip("/")
+SCENEFORGE_EXPORTS = os.environ.get("SCENEFORGE_EXPORTS") or "/media/model-cache/github/sceneforge/data/exports"
+STILL_ROOTS = [os.path.realpath(p) for p in (
+    os.environ.get("STORYFORGE_OUT") or "/media/model-cache/github/storyforge/StoryImages", SCENEFORGE_EXPORTS,
+    os.path.join(store.DATA, "stills"))]
+store.seed_first_run()
 
 
-@app.route("/api/clips")
-def clips():
-    """Test clips under output/tests as {name, still_url, takes:[{backend, label, url, bytes}]}, plus the findings text."""
-    d = os.path.join(OUT, "tests")
-    by_name = {}
-    for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
-        m = CLIP_RE.match(f)
-        if m and m.group(1) in workflows.BACKENDS:
-            be, name = m.groups()
-            by_name.setdefault(name, []).append({"backend": be, "label": workflows.BACKENDS[be]["label"], "file": f,
-                                                 "url": "/api/clips/" + f, "bytes": os.path.getsize(os.path.join(d, f)),
-                                                 "mtime": int(os.path.getmtime(os.path.join(d, f)))})
-    findings = ""
-    if os.path.isfile(FINDINGS):
-        with open(FINDINGS, encoding="utf-8") as fh:
-            findings = fh.read()
-    newest = lambda t: max(x["mtime"] for x in t)   # noqa: E731  clips with the most recent render come first
-    return jsonify({"clips": [{"name": n, "still": STORYFORGE_STILLS % STILL_OF[n] if n in STILL_OF else "", "takes": t, "newest": newest(t)}
-                              for n, t in sorted(by_name.items(), key=lambda kv: -newest(kv[1]))],
-                    "backends": {k: v["label"] for k, v in workflows.BACKENDS.items()},
-                    "comfy_up": comfy.up(), "findings": findings})
+@app.errorhandler(store.StoreError)
+def _store_error(e):
+    return jsonify({"error": str(e)}), 400
 
 
-@app.route("/api/clips/<name>", methods=["DELETE"])
-def clip_delete(name):
-    """Delete one test clip (only files this page lists: output/tests/<backend>_<name>.mp4)."""
-    m = CLIP_RE.match(name)
-    p = os.path.join(OUT, "tests", name)
-    if not m or m.group(1) not in workflows.BACKENDS or not os.path.isfile(p):
+@app.errorhandler(render.RenderError)
+def _render_error(e):
+    return jsonify({"error": str(e)}), 400
+
+
+def _under_roots(path):
+    rp = os.path.realpath(path)
+    return any(rp == r or rp.startswith(r + os.sep) for r in STILL_ROOTS)
+
+
+@app.route("/api/gpu")
+def gpu_state():
+    """Who holds the GPU right now (PromptForge is the Forge family's GPU broker)."""
+    try:
+        import json
+        import urllib.request
+        with urllib.request.urlopen(gpu.PF_URL + "/api/gpu/status", timeout=5) as r:
+            st = json.loads(r.read())
+        return jsonify({"reachable": True, "forge_session": st["active"], "comfy_up": st["comfy_up"],
+                        "pipeline_model": [m["name"] for m in st["ollama_resident"]], "gpu_free_mb": (st.get("gpu") or {}).get("free_mb")})
+    except Exception as e:
+        return jsonify({"reachable": False, "error": str(e)})
+
+
+@app.route("/api/options")
+def options():
+    return jsonify({"backends": {k: {"label": v["label"], "width": v["width"], "height": v["height"], "fps": v["fps"], "steps": v["steps"]}
+                                 for k, v in workflows.BACKENDS.items()},
+                    "default_backend": store.DEFAULT_BACKEND, "negative": workflows.NEGATIVE})
+
+
+@app.route("/api/shots", methods=["GET", "POST"])
+def shots():
+    if request.method == "GET":
+        return jsonify([{**s, "clips": len(store.list_clips(s["id"]))} for s in store.list_shots()])
+    b = request.get_json(silent=True) or {}
+    return jsonify(store.new_shot(str(b.get("title") or "New shot"), str(b.get("still") or ""), str(b.get("prompt") or "")))
+
+
+@app.route("/api/shots/<sid>", methods=["GET", "PUT", "DELETE"])
+def shot(sid):
+    if request.method == "DELETE":
+        store.delete_shot(sid, with_clips=request.args.get("clips") == "1")
+        return jsonify({"ok": True})
+    if request.method == "PUT":
+        return jsonify(store.save_shot({**(request.get_json(silent=True) or {}), "id": sid}))
+    s = store.get_shot(sid)
+    return (jsonify({**s, "clips": store.list_clips(sid)}), 200) if s else (jsonify({"error": "not found"}), 404)
+
+
+@app.route("/api/shots/<sid>/still")
+def shot_still(sid):
+    s = store.get_shot(sid)
+    if not s or not s["still"] or not os.path.isfile(s["still"]):
+        return jsonify({"error": "no still"}), 404
+    return send_file(s["still"])
+
+
+@app.route("/api/shots/<sid>/render", methods=["POST"])
+def shot_render(sid):
+    return jsonify({"job_id": render.submit(sid, request.get_json(silent=True) or {})})
+
+
+@app.route("/api/jobs")
+def jobs():
+    return jsonify(render.jobs_for(request.args.get("shot")))
+
+
+@app.route("/api/jobs/<jid>")
+def job_get(jid):
+    j = render.job(jid)
+    return (jsonify(j), 200) if j else (jsonify({"error": "unknown job"}), 404)
+
+
+@app.route("/api/shots/<sid>/clips/<cid>", methods=["GET", "DELETE"])
+def clip(sid, cid):
+    if not (store.ID_RE.match(sid) and store.ID_RE.match(cid)):
         return jsonify({"error": "not found"}), 404
-    os.remove(p)
-    return jsonify({"deleted": name})
-
-
-@app.route("/api/clips/<name>")
-def clip_file(name):
-    p = os.path.join(OUT, "tests", name)
-    if not CLIP_RE.match(name) or not os.path.isfile(p):
+    if request.method == "DELETE":
+        return (jsonify({"deleted": cid}), 200) if store.delete_clip(sid, cid) else (jsonify({"error": "not found"}), 404)
+    p = store.clip_path(sid, cid)
+    if not os.path.isfile(p):
         return jsonify({"error": "not found"}), 404
     return send_file(p, mimetype="video/mp4", conditional=True)
+
+
+@app.route("/api/stills")
+def stills():
+    """Pictures a shot can start from: StoryForge's rendered shots and SceneForge's exported scenes."""
+    out = []
+    try:
+        import json
+        import urllib.request
+        with urllib.request.urlopen(STORYFORGE_URL + "/api/stories/enough/timeline?cast=goat", timeout=10) as r:
+            tl = json.loads(r.read())
+        out += [{"source": "StoryForge", "name": x["id"], "path": x["image"]} for x in tl.get("shots", [])]
+    except Exception:
+        pass
+    if os.path.isdir(SCENEFORGE_EXPORTS):
+        out += [{"source": "SceneForge", "name": f[:-4], "path": os.path.join(SCENEFORGE_EXPORTS, f)}
+                for f in sorted(os.listdir(SCENEFORGE_EXPORTS)) if f.lower().endswith(".png")]
+    return jsonify(out)
+
+
+@app.route("/api/stills/file")
+def still_file():
+    p = request.args.get("path") or ""
+    if not p.lower().endswith(store.IMAGE_EXT) or not os.path.isfile(p) or not _under_roots(p):
+        return jsonify({"error": "not found"}), 404
+    return send_file(p)
 
 
 def _not_built(*_a, **_k):
@@ -171,7 +241,6 @@ def _not_built(*_a, **_k):
 
 app.add_url_rule("/api/clip", endpoint="r0", view_func=_not_built, methods=["POST"])
 app.add_url_rule("/api/sequence", endpoint="r1", view_func=_not_built, methods=["POST"])
-app.add_url_rule("/api/job/<job_id>", endpoint="r2", view_func=_not_built, methods=["GET"])
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=PORT, threaded=True)

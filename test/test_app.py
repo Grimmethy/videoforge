@@ -1,83 +1,186 @@
-import os, sys, unittest
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "server"))
-import app as forge
+import os
+import sys
+import tempfile
+import time
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "server"))
+_tmp = tempfile.mkdtemp(prefix="vf-test-")
+os.environ["VIDEOFORGE_DATA"] = os.path.join(_tmp, "data")
+os.environ["VIDEOFORGE_OUT"] = os.path.join(_tmp, "output")
+
+from PIL import Image  # noqa: E402
+
+import app as forge  # noqa: E402
+from core import render, store, workflows  # noqa: E402
 
 
-class StubTests(unittest.TestCase):
+def still(name="s.png"):
+    p = os.path.join(_tmp, name)
+    Image.new("RGB", (64, 36), (10, 20, 30)).save(p)
+    return p
+
+
+class FakeComfy:
+    def __init__(self):
+        self.graphs = []
+
+    def upload_image(self, path):
+        return "up_" + os.path.basename(path)
+
+    def queue(self, graph):
+        self.graphs.append(graph)
+        return "p1"
+
+    def wait(self, pid, timeout_s=0, on_tick=None):
+        if on_tick:
+            on_tick(31)
+        return {"outputs": {}}
+
+    def fetch_output(self, hist, dest):
+        open(dest, "wb").write(b"mp4data")
+        return dest
+
+
+class FakeGpu:
+    GpuError = RuntimeError
+
+    def __init__(self):
+        self.calls = []
+
+    def acquire(self):
+        self.calls.append("acquire")
+
+    def heartbeat(self):
+        self.calls.append("heartbeat")
+
+
+class StoreTests(unittest.TestCase):
+    def test_new_shot_roundtrip_validation_and_unique_ids(self):
+        s = store.new_shot("My Shot!", still(), "p")
+        self.assertEqual(s["id"], "my-shot")
+        self.assertEqual(store.new_shot("My Shot!")["id"], "my-shot-2")
+        self.assertEqual(store.get_shot("my-shot")["prompt"], "p")
+        with self.assertRaises(store.StoreError):
+            store.save_shot({"id": "my-shot", "backend": "nope"})
+        with self.assertRaises(store.StoreError):
+            store.save_shot({"id": "my-shot", "still": "/nope/x.png"})
+        with self.assertRaises(store.StoreError):
+            store.get_shot("../etc")
+        self.assertEqual(store.save_shot({"id": "my-shot", "seed": ""})["seed"], None)
+
+    def test_clips_listing_and_delete(self):
+        store.new_shot("clipshot")
+        os.makedirs(store.clips_dir("clipshot"), exist_ok=True)
+        open(store.clip_path("clipshot", "a1"), "wb").write(b"x")
+        store.save_clip("clipshot", "a1", {"prompt": "hello", "seed": 3})
+        c = store.list_clips("clipshot")
+        self.assertEqual((c[0]["id"], c[0]["prompt"]), ("a1", "hello"))
+        self.assertTrue(store.delete_clip("clipshot", "a1"))
+        self.assertFalse(store.delete_clip("clipshot", "a1"))
+        self.assertEqual(store.list_clips("clipshot"), [])
+
+
+class RenderTests(unittest.TestCase):
+    def setUp(self):
+        self.fc, self.fg = FakeComfy(), FakeGpu()
+        render.comfy, render.gpu = self.fc, self.fg
+        self.shot = store.new_shot("render-me", still(), "saved prompt")
+
+    def run_job(self, **over):
+        jid = render.submit(self.shot["id"], over)
+        for _ in range(100):
+            j = render.job(jid)
+            if j["status"] in ("done", "error"):
+                return j
+            time.sleep(0.05)
+        self.fail("job did not finish")
+
+    def test_render_uses_unsaved_editor_values_takes_gpu_and_records_the_prompt_used(self):
+        j = self.run_job(prompt="edited but unsaved", seed=42, backend="ti2v5b", seconds=2)
+        self.assertEqual(j["status"], "done", j["error"])
+        self.assertEqual(self.fg.calls[0], "acquire")
+        self.assertIn("heartbeat", self.fg.calls)
+        g = self.fc.graphs[-1]
+        self.assertEqual(g["5"]["inputs"]["text"], "edited but unsaved")
+        self.assertEqual(g["9"]["inputs"]["seed"], 42)
+        clip = store.list_clips(self.shot["id"])[0]
+        self.assertEqual((clip["prompt"], clip["seed"], clip["backend"]), ("edited but unsaved", 42, "ti2v5b"))
+        self.assertEqual(store.get_shot(self.shot["id"])["prompt"], "saved prompt")    # unsaved edit was not saved
+
+    def test_blank_seed_is_random_and_recorded(self):
+        j = self.run_job(seed="")
+        self.assertEqual(j["status"], "done")
+        self.assertIsInstance(store.list_clips(self.shot["id"])[0]["seed"], int)
+
+    def test_cannot_render_without_still_or_prompt(self):
+        empty = store.new_shot("empty")
+        with self.assertRaises(render.RenderError):
+            render.submit(empty["id"])
+        store.save_shot({"id": empty["id"], "still": still("e.png")})
+        with self.assertRaises(render.RenderError):
+            render.submit(empty["id"])
+
+    def test_gpu_failure_is_reported_on_the_job_and_the_queue_survives(self):
+        def boom():
+            raise RuntimeError("PromptForge is down")
+        self.fg.acquire = boom
+        j = self.run_job()
+        self.assertEqual(j["status"], "error")
+        self.assertIn("PromptForge is down", j["error"])
+        self.fg.acquire = lambda: None
+        self.assertEqual(self.run_job()["status"], "done")
+
+
+class ApiTests(unittest.TestCase):
     def setUp(self):
         self.c = forge.app.test_client()
+        render.comfy, render.gpu = FakeComfy(), FakeGpu()
 
-    def test_health(self):
-        r = self.c.get("/api/health")
-        self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.get_json()["app"], "videoforge")
-
-    def test_config_lists_planned_contract(self):
-        j = self.c.get("/api/videoforge/config").get_json()
-        self.assertFalse(j["stub"])
-        self.assertGreaterEqual(len(j["routes"]), 1)
-
-    def test_backlog_parsed(self):
-        sections = {s["section"]: s["items"] for s in self.c.get("/api/backlog").get_json()}
-        self.assertTrue(sections["Next build"])
-        self.assertTrue(all(i["done"] for i in sections["Done"]))
-
-    def test_planned_routes_return_501_not_html(self):
-        for rule in forge.app.url_map.iter_rules():
-            if rule.rule.startswith("/api/") and rule.endpoint.startswith("r"):
-                path = rule.rule.replace("<job_id>", "x")
-                method = "POST" if "POST" in rule.methods else "GET"
-                r = self.c.open(path, method=method)
-                self.assertEqual(r.status_code, 501, path)
-                self.assertEqual(r.get_json()["error"], "not built yet")
-
-    def test_unknown_api_is_404_json(self):
-        r = self.c.get("/api/nope")
-        self.assertEqual(r.status_code, 404)
-
-    def test_index_served(self):
+    def test_health_options_and_seeded_shots(self):
+        self.assertEqual(self.c.get("/api/health").get_json()["app"], "videoforge")
+        self.assertIn("i2v14b", self.c.get("/api/options").get_json()["backends"])
+        self.assertFalse(self.c.get("/api/videoforge/config").get_json()["stub"])
         self.assertEqual(self.c.get("/").status_code, 200)
+
+    def test_shot_crud_render_and_clip_endpoints(self):
+        s = self.c.post("/api/shots", json={"title": "api shot", "still": still("a.png"), "prompt": "p"}).get_json()
+        sid = s["id"]
+        self.assertEqual(self.c.put("/api/shots/" + sid, json={"prompt": "new prompt", "seconds": 4}).get_json()["prompt"], "new prompt")
+        self.assertEqual(self.c.put("/api/shots/" + sid, json={"backend": "bad"}).status_code, 400)
+        self.assertEqual(self.c.get("/api/shots/%s/still" % sid).status_code, 200)
+        jid = self.c.post("/api/shots/%s/render" % sid, json={}).get_json()["job_id"]
+        for _ in range(100):
+            if self.c.get("/api/jobs/" + jid).get_json()["status"] != "queued" and self.c.get("/api/jobs/" + jid).get_json()["status"] != "running":
+                break
+            time.sleep(0.05)
+        j = self.c.get("/api/jobs/" + jid).get_json()
+        self.assertEqual(j["status"], "done", j.get("error"))
+        clips = self.c.get("/api/shots/" + sid).get_json()["clips"]
+        self.assertEqual(len(clips), 1)
+        cid = clips[0]["id"]
+        self.assertEqual(self.c.get("/api/shots/%s/clips/%s" % (sid, cid)).status_code, 200)
+        self.assertEqual(self.c.delete("/api/shots/%s/clips/%s" % (sid, cid)).status_code, 200)
+        self.assertEqual(self.c.delete("/api/shots/%s/clips/%s" % (sid, cid)).status_code, 404)
+        self.assertEqual(self.c.delete("/api/shots/%s?clips=1" % sid).status_code, 200)
+        self.assertEqual(self.c.get("/api/shots/" + sid).status_code, 404)
+
+    def test_render_errors_are_json_400s(self):
+        r = self.c.post("/api/shots/nope/render", json={})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("unknown shot", r.get_json()["error"])
+
+    def test_still_file_only_serves_images_under_the_allowed_roots(self):
+        self.assertEqual(self.c.get("/api/stills/file?path=/etc/passwd").status_code, 404)
+        self.assertEqual(self.c.get("/api/stills/file?path=" + still("outside.png")).status_code, 404)   # tmp is not a root
+        self.assertEqual(self.c.get("/api/stills/file").status_code, 404)
+
+
+class WorkflowStillWorks(unittest.TestCase):
+    def test_backends_present(self):
+        self.assertEqual(set(workflows.BACKENDS), {"fun13b", "ti2v5b", "i2v14b"})
 
 
 if __name__ == "__main__":
     unittest.main()
-
-
-class ClipsTests(unittest.TestCase):
-    def test_clips_lists_takes_per_backend_and_streams_them(self):
-        import tempfile
-        d = tempfile.mkdtemp()
-        os.makedirs(os.path.join(d, "tests"))
-        open(os.path.join(d, "tests", "fun13b_torch.mp4"), "wb").write(b"x" * 10)
-        open(os.path.join(d, "tests", "ti2v5b_torch.mp4"), "wb").write(b"y" * 20)
-        open(os.path.join(d, "tests", "bogus_torch.mp4"), "wb").write(b"z")
-        forge.OUT = d
-        c = forge.app.test_client()
-        j = c.get("/api/clips").get_json()
-        torch = [x for x in j["clips"] if x["name"] == "torch"][0]
-        self.assertEqual(sorted(t["backend"] for t in torch["takes"]), ["fun13b", "ti2v5b"])
-        self.assertEqual(c.get("/api/clips/fun13b_torch.mp4").status_code, 200)
-        self.assertEqual(c.get("/api/clips/..%2Fx.mp4").status_code, 404)
-        self.assertEqual(c.get("/api/clips/nope_torch.mp4").status_code, 404)
-
-
-class DeleteTests(unittest.TestCase):
-    def test_delete_removes_only_listed_clips(self):
-        import tempfile
-        d = tempfile.mkdtemp()
-        os.makedirs(os.path.join(d, "tests"))
-        keep = os.path.join(d, "tests", "i2v14b_whip.mp4")
-        gone = os.path.join(d, "tests", "ti2v5b_whip.mp4")
-        other = os.path.join(d, "tests", "notes.txt")
-        for p in (keep, gone, other):
-            open(p, "wb").write(b"x")
-        forge.OUT = d
-        c = forge.app.test_client()
-        self.assertEqual(c.delete("/api/clips/ti2v5b_whip.mp4").status_code, 200)
-        self.assertFalse(os.path.exists(gone))
-        self.assertTrue(os.path.exists(keep))
-        self.assertEqual(c.delete("/api/clips/ti2v5b_whip.mp4").status_code, 404)      # already gone
-        self.assertEqual(c.delete("/api/clips/notes.txt").status_code, 404)             # not a clip
-        self.assertEqual(c.delete("/api/clips/bogus_whip.mp4").status_code, 404)        # unknown backend
-        self.assertIn(c.delete("/api/clips/..%2Fa.mp4").status_code, (404, 405))   # never 200
-        self.assertTrue(os.path.exists(other))
