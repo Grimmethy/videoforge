@@ -133,13 +133,15 @@ def clips():
         if m and m.group(1) in workflows.BACKENDS:
             be, name = m.groups()
             by_name.setdefault(name, []).append({"backend": be, "label": workflows.BACKENDS[be]["label"], "file": f,
-                                                 "url": "/api/clips/" + f, "bytes": os.path.getsize(os.path.join(d, f))})
+                                                 "url": "/api/clips/" + f, "bytes": os.path.getsize(os.path.join(d, f)),
+                                                 "mtime": int(os.path.getmtime(os.path.join(d, f)))})
     findings = ""
     if os.path.isfile(FINDINGS):
         with open(FINDINGS, encoding="utf-8") as fh:
             findings = fh.read()
-    return jsonify({"clips": [{"name": n, "still": STORYFORGE_STILLS % STILL_OF[n] if n in STILL_OF else "", "takes": t}
-                              for n, t in by_name.items()],
+    newest = lambda t: max(x["mtime"] for x in t)   # noqa: E731  clips with the most recent render come first
+    return jsonify({"clips": [{"name": n, "still": STORYFORGE_STILLS % STILL_OF[n] if n in STILL_OF else "", "takes": t, "newest": newest(t)}
+                              for n, t in sorted(by_name.items(), key=lambda kv: -newest(kv[1]))],
                     "backends": {k: v["label"] for k, v in workflows.BACKENDS.items()},
                     "comfy_up": comfy.up(), "findings": findings})
 

@@ -17,7 +17,7 @@ async function clips() {
   $('clips').innerHTML = `<table style="width:100%"><tr><th></th><th>Still</th>${bes.map(b => `<th>${esc(j.backends[b])}</th>`).join('')}</tr>` + j.clips.map(c => `<tr><td><b>${esc(c.name)}</b></td>
     <td>${c.still ? `<img src="${esc(c.still)}" style="width:100%;border-radius:6px">` : ''}</td>` + bes.map(b => {
       const t = c.takes.find(x => x.backend === b);
-      return `<td>${t ? `<video src="${esc(t.url)}" controls loop muted playsinline style="width:100%;border-radius:6px;background:#000"></video><div class="muted">${(t.bytes / 1048576).toFixed(1)} MB</div>` : '<span class="muted">not rendered yet</span>'}</td>`;
+      return `<td>${t ? `<video src="${esc(t.url)}" controls autoplay loop muted playsinline style="width:100%;border-radius:6px;background:#000"></video><div class="muted">${(t.bytes / 1048576).toFixed(1)} MB · ${new Date(t.mtime * 1000).toLocaleString()}</div>` : '<span class="muted">not rendered yet</span>'}</td>`;
     }).join('') + '</tr>').join('') + '</table>';
   $('findings').textContent = j.findings;
 }
