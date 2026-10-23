@@ -1,15 +1,17 @@
 """Forge GPU session client (protocol: promptforge Docs/GPU_FAMILY_PROTOCOL.md).
 
-VideoForge talks to ComfyUI directly, so it must hold a Forge GPU session first: PromptForge (the family's
-GPU broker, HTTP only) evicts the Agent Manager pipeline's model and brings ComfyUI up. Heartbeat while a
-clip renders; release when the batch is done (that stops ComfyUI and gives the card back to the pipeline).
+VideoForge talks to ComfyUI directly, so it must hold a Forge GPU session first: the GPU broker (GPU_BROKER_URL, the standalone
+agent-manager-gpu-broker service) or, while that variable is unset, PromptForge's in-process session (PROMPTFORGE_URL, HTTP only) evicts the
+Agent Manager pipeline's model and brings ComfyUI up. Heartbeat while a clip renders; release when the queue has stayed empty for a while (that
+stops ComfyUI and gives the card back to the pipeline; render.py decides when).
 """
 
 import json
 import os
 import urllib.request
 
-PF_URL = (os.environ.get("PROMPTFORGE_URL") or "http://localhost:7430").rstrip("/")
+# The broker variable wins, then the old one, then PromptForge's own default, so nothing changes while GPU_BROKER_URL is unset.
+PF_URL = (os.environ.get("GPU_BROKER_URL") or os.environ.get("PROMPTFORGE_URL") or "http://localhost:7430").rstrip("/")
 OWNER = "videoforge"
 
 
@@ -27,9 +29,9 @@ def _post(path, body=None, timeout=300):
             msg = json.loads(e.read()).get("error")
         except Exception:
             msg = None
-        raise GpuError(msg or "PromptForge returned HTTP %d" % e.code)
+        raise GpuError(msg or "the Forge GPU broker returned HTTP %d" % e.code)
     except Exception as e:
-        raise GpuError("PromptForge (the Forge GPU broker) is not reachable at %s: %s" % (PF_URL, e))
+        raise GpuError("the Forge GPU broker is not reachable at %s: %s" % (PF_URL, e))
 
 
 def acquire():
