@@ -1,4 +1,4 @@
-"""Forge GPU session client (protocol: promptforge Docs/GPU_FAMILY_PROTOCOL.md).
+"""Forge GPU session client (protocol: agent-manager-gpu-broker Docs/GPU_FAMILY_PROTOCOL.md).
 
 VideoForge talks to ComfyUI directly, so it must hold a Forge GPU session first: the GPU broker (GPU_BROKER_URL, the standalone
 agent-manager-gpu-broker service) or, while that variable is unset, PromptForge's in-process session (PROMPTFORGE_URL, HTTP only) evicts the
