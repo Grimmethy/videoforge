@@ -55,6 +55,9 @@ class FakeGpu:
     def heartbeat(self):
         self.calls.append("heartbeat")
 
+    def release(self):
+        self.calls.append("release")
+
 
 class StoreTests(unittest.TestCase):
     def test_new_shot_roundtrip_validation_and_unique_ids(self):

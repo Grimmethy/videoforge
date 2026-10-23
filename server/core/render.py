@@ -14,6 +14,13 @@ _q = queue.Queue()
 _worker = None
 _lock = threading.Lock()
 
+POLL_S = 5   # how often the worker looks at an empty queue
+# The card goes back to the pipeline once the queue has stayed empty this long. A grace period, not "after every clip": ComfyUI takes minutes to
+# start, so clips queued one after another must not restart it between each.
+RELEASE_AFTER_S = int(os.environ.get("VIDEOFORGE_RELEASE_AFTER_S", "120"))
+_holding = False     # this process holds a Forge GPU session (set after a successful acquire, cleared by the release)
+_last_done = 0.0     # when the last job finished
+
 
 class RenderError(ValueError):
     pass
@@ -52,23 +59,36 @@ def _start_worker():
 
 
 def _loop():
+    global _holding, _last_done
     while True:
         try:
-            jid = _q.get(timeout=5)
+            jid = _q.get(timeout=POLL_S)
         except queue.Empty:
+            if _holding and time.time() - _last_done < RELEASE_AFTER_S:
+                continue   # still inside the grace period: another clip may follow
+            if _holding:
+                try:
+                    gpu.release()
+                except gpu.GpuError:
+                    pass   # the broker's idle timeout returns the card anyway
+                _holding = False
             return
         try:
             _run(_jobs[jid])
         except Exception as e:   # noqa: BLE001 -- any failure is recorded on the job, the queue keeps going
             _jobs[jid].update(status="error", error=str(e) or e.__class__.__name__, step="failed")
+        finally:
+            _last_done = time.time()
 
 
 def _run(job):
+    global _holding
     p = job["params"]
     job.update(status="running", started=int(time.time()), step="taking the GPU (the pipeline's model is cleared first)…")
     t0 = time.time()
     seed = p["seed"] if p["seed"] is not None else random.randint(0, 2 ** 31 - 1)
     gpu.acquire()
+    _holding = True
     job["step"] = "uploading the still…"
     img = comfy.upload_image(p["still"])
     graph = workflows.build(p["backend"], img, p["prompt"], seconds=p["seconds"], seed=seed,
