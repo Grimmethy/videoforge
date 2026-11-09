@@ -17,8 +17,23 @@ os.environ.setdefault("VIDEOFORGE_OUT", os.path.join(_tmp, "output"))
 
 from PIL import Image  # noqa: E402
 
-import app as forge  # noqa: E402
 from core import render, store, workflows  # noqa: E402
+
+# Flask is only needed for the OptionsAndUiTest class; import it lazily so the
+# core tests (size, graph, store, render) can run without Flask installed.
+forge = None
+_HAS_FLASK = False
+try:
+    import flask  # noqa: E402
+    _HAS_FLASK = True
+except ImportError:
+    pass
+
+
+def _ensure_flask():
+    global forge, _HAS_FLASK
+    if _HAS_FLASK and forge is None:
+        import app as forge  # noqa: E402
 
 SIZED_NODES = ("WanFunInpaintToVideo", "Wan22ImageToVideoLatent", "WanImageToVideo")
 EXPECT = {"fun13b": ((832, 480), (480, 832)), "ti2v5b": ((960, 544), (544, 960)), "i2v14b": ((832, 480), (480, 832))}
@@ -185,7 +200,11 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(sized(self.fc.graphs[-1]), [(480, 832)])
 
 
+@unittest.skipUnless(_HAS_FLASK, "Flask not installed (run with .venv/bin/python)")
 class OptionsAndUiTest(unittest.TestCase):
+    def setUp(self):
+        _ensure_flask()
+
     def test_options_report_both_sizes_and_keep_the_old_fields(self):
         o = forge.app.test_client().get("/api/options").get_json()
         self.assertEqual(o["orientations"], ["landscape", "portrait"])
