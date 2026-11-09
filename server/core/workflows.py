@@ -19,6 +19,18 @@ BACKENDS = {
 }
 TEXT_ENCODER = "umt5_xxl_fp8_e4m3fn_scaled.safetensors"
 
+# A clip is landscape (the sizes above) or portrait (the same size turned on its side: 480x832, 544x960), the shape of a vertical Reel.
+# Wan wants multiples of 16 and both orientations are.
+ORIENTATIONS = ("landscape", "portrait")
+
+
+def size_for(backend, orientation="landscape"):
+    """(width, height) a backend renders at in the given orientation."""
+    if orientation not in ORIENTATIONS:
+        raise ValueError("unknown orientation %r (have: %s)" % (orientation, ", ".join(ORIENTATIONS)))
+    w, h = BACKENDS[backend]["width"], BACKENDS[backend]["height"]
+    return (h, w) if orientation == "portrait" else (w, h)
+
 
 def frames_for(seconds, fps):
     """Wan wants 4k+1 frames."""
@@ -26,8 +38,9 @@ def frames_for(seconds, fps):
     return n - (n - 1) % 4
 
 
-def build(backend, image_name, prompt, seconds=3.0, seed=1, prefix="videoforge/clip", negative=NEGATIVE, **over):
-    b = dict(BACKENDS[backend], **{k: v for k, v in over.items() if v is not None})
+def build(backend, image_name, prompt, seconds=3.0, seed=1, prefix="videoforge/clip", negative=NEGATIVE, orientation="landscape", **over):
+    w, h = size_for(backend, orientation)
+    b = {**BACKENDS[backend], "width": w, "height": h, **{k: v for k, v in over.items() if v is not None}}   # an explicit width/height still wins
     n = frames_for(seconds, b["fps"])
     g = {
         "1": {"class_type": "UNETLoader", "inputs": {"unet_name": b["unet"], "weight_dtype": "default"}},
