@@ -145,10 +145,27 @@ async function pollJobs() {
 }
 
 // ---- still picker ----------------------------------------------------------------------------------------
+let pickSel = {story: '', cast: ''};   // the story and cast chosen in the picker this session
 async function openPicker() {
   $('picker').hidden = false; $('pickGrid').innerHTML = '<span class="muted">Loading…</span>';
-  const list = await api('/api/stills');
-  $('pickGrid').innerHTML = list.map((x, i) => `<div data-i="${i}"><img loading="lazy" src="/api/stills/file?path=${encodeURIComponent(x.path)}">${esc(x.source)}: ${esc(x.name)}</div>`).join('') || '<span class="muted">No stills found (is StoryForge running?).</span>';
+  const srcs = await api('/api/story-sources').catch(() => []);        // [] when StoryForge is down: then only SceneForge's stills are offered
+  $('pickSel').hidden = !srcs.length;
+  $('pickStory').innerHTML = srcs.map(s => `<option value="${esc(s.id)}">${esc(s.title)}</option>`).join('');
+  const castsOf = id => (srcs.find(s => s.id === id) || {casts: []}).casts;
+  const fillCasts = keep => { const cs = castsOf($('pickStory').value); $('pickCast').innerHTML = cs.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join(''); if (cs.includes(keep)) $('pickCast').value = keep; };
+  if (srcs.length) { $('pickStory').value = srcs.some(s => s.id === pickSel.story) ? pickSel.story : srcs[0].id; fillCasts(pickSel.cast); }
+  $('pickStory').onchange = () => { fillCasts(''); loadStills(); };
+  $('pickCast').onchange = () => loadStills();
+  await loadStills();
+}
+async function loadStills() {
+  $('pickGrid').innerHTML = '<span class="muted">Loading…</span>';
+  const chosen = !$('pickSel').hidden && $('pickStory').value && $('pickCast').value;
+  if (chosen) pickSel = {story: $('pickStory').value, cast: $('pickCast').value};
+  const list = await api('/api/stills' + (chosen ? `?story=${encodeURIComponent(pickSel.story)}&cast=${encodeURIComponent(pickSel.cast)}` : ''));
+  const none = chosen && !list.some(x => x.source === 'StoryForge');
+  const note = none ? `<div class="muted" style="grid-column:1/-1">No stills for ${esc(pickSel.story)} / ${esc(pickSel.cast)} yet: render or approve its shots in StoryForge first.</div>` : '';
+  $('pickGrid').innerHTML = note + list.map((x, i) => `<div data-i="${i}"><img loading="lazy" src="/api/stills/file?path=${encodeURIComponent(x.path)}">${esc(x.source)}: ${esc(x.name)}</div>`).join('') || '<span class="muted">No stills found (is StoryForge running?).</span>';
   document.querySelectorAll('#pickGrid [data-i]').forEach(el => el.onclick = async () => {
     try {
       S.shot = {...S.shot, ...await api('/api/shots/' + S.id, {still: list[+el.dataset.i].path}, 'PUT')};

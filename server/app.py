@@ -8,9 +8,12 @@ backlog from Docs/BACKLOG.md. The planned /api/* routes return 501 until they ar
 and is embedded as an <iframe> in the agent-manager dashboard (Forges group).
 """
 
+import json
 import os
 import re
 import sys
+import urllib.parse
+import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -211,16 +214,45 @@ def clip(sid, cid):
     return send_file(p, mimetype="video/mp4", conditional=True)
 
 
+ID_SHAPE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")     # the shape of a StoryForge story id and cast name
+
+
+def _storyforge_json(path):
+    """GET a StoryForge API path and parse the JSON: the one place VideoForge talks to StoryForge."""
+    with urllib.request.urlopen(STORYFORGE_URL + path, timeout=10) as r:
+        return json.loads(r.read())
+
+
+@app.route("/api/story-sources")
+def story_sources():
+    """StoryForge's stories as [{id, title, casts}] for the still picker; [] when StoryForge cannot be reached."""
+    try:
+        return jsonify([{"id": s["id"], "title": s.get("title") or s["id"], "casts": list(s.get("casts") or [])}
+                        for s in _storyforge_json("/api/stories")])
+    except Exception as e:
+        app.logger.warning("StoryForge stories unavailable (%s): %s", e.__class__.__name__, e)
+        return jsonify([])
+
+
 @app.route("/api/stills")
 def stills():
-    """Pictures a shot can start from: StoryForge's rendered shots and SceneForge's exported scenes."""
+    """Pictures a shot can start from: a StoryForge story's rendered shots (?story=<id>&cast=<cast>; by default the first story StoryForge
+    lists and that story's first cast) and SceneForge's exported scenes."""
+    story, cast = request.args.get("story") or "", request.args.get("cast") or ""
+    for what, val in (("story", story), ("cast", cast)):
+        if val and not ID_SHAPE.match(val):
+            return jsonify({"error": "%s must be 1 to 64 letters, digits, - or _" % what}), 400
     out = []
     try:
-        import json
-        import urllib.request
-        with urllib.request.urlopen(STORYFORGE_URL + "/api/stories/enough/timeline?cast=goat", timeout=10) as r:
-            tl = json.loads(r.read())
-        out += [{"source": "StoryForge", "name": x["id"], "path": x["image"]} for x in tl.get("shots", [])]
+        if not story or not cast:
+            stories = _storyforge_json("/api/stories")
+            story = story or (stories[0]["id"] if stories else "")
+            cast = cast or next(((s.get("casts") or [""])[0] for s in stories if s.get("id") == story), "")
+            if story and not cast:
+                app.logger.warning("StoryForge has no story %r with a cast", story)
+        if story and cast:
+            tl = _storyforge_json("/api/stories/%s/timeline?cast=%s" % (urllib.parse.quote(story, safe=""), urllib.parse.quote(cast, safe="")))
+            out += [{"source": "StoryForge", "name": x["id"], "path": x["image"], "story": story, "cast": cast} for x in tl.get("shots", [])]
     except Exception as e:
         app.logger.warning("StoryForge stills unavailable (%s): %s", e.__class__.__name__, e)   # still answer with SceneForge's
     if os.path.isdir(SCENEFORGE_EXPORTS):
