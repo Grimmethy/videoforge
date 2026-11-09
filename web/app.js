@@ -13,7 +13,7 @@ async function api(path, body, method) {
 }
 const say = t => { $('msg').textContent = t || ''; };
 const fail = e => { say(''); alert(e.message || e); };
-const ETA = {fun13b: '~3 min', ti2v5b: '~10 min', i2v14b: '~15 min'};
+const ETA = {fun13b: '~3 min', ti2v5b: '~10 min', i2v14b: '~15 min', i2v14b_fast: '~9 min per clip, mostly model loading'};
 
 const {newlyDone, visibleJobs, stillUrl} = window.VFLogic;
 const S = {opts: null, shots: [], id: null, shot: null, clips: [], dirty: false, shownClips: '', seenDone: new Set(), stillVer: 0, jobsHtml: ''};
