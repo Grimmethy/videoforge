@@ -194,7 +194,7 @@ class ApiTests(unittest.TestCase):
 
 class WorkflowStillWorks(unittest.TestCase):
     def test_backends_present(self):
-        self.assertEqual(set(workflows.BACKENDS), {"fun13b", "ti2v5b", "i2v14b"})
+        self.assertEqual(set(workflows.BACKENDS), {"fun13b", "ti2v5b", "i2v14b", "i2v14b_fast"})
 
 
 if __name__ == "__main__":
