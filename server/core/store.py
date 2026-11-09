@@ -58,6 +58,10 @@ def clean_shot(s, existing=None):
     if be not in workflows.BACKENDS:
         raise StoreError("unknown backend %r (have: %s)" % (be, ", ".join(workflows.BACKENDS)))
     out["backend"] = be
+    orientation = s.get("orientation") or "landscape"      # a shot saved before orientation existed reads as landscape
+    if orientation not in workflows.ORIENTATIONS:
+        raise StoreError("unknown orientation %r (have: %s)" % (orientation, ", ".join(workflows.ORIENTATIONS)))
+    out["orientation"] = orientation
     try:
         out["seconds"] = max(1.0, min(8.0, float(s.get("seconds") or 3)))
         seed = s.get("seed")
@@ -80,7 +84,9 @@ def list_shots():
         if f.endswith(".json"):
             try:
                 with open(os.path.join(d, f), encoding="utf-8") as fh:
-                    out.append(json.load(fh))
+                    s = json.load(fh)
+                s.setdefault("orientation", "landscape")      # a shot saved before orientation existed
+                out.append(s)
             except (OSError, ValueError):
                 continue
     return sorted(out, key=lambda s: s.get("created", 0))
@@ -89,9 +95,11 @@ def list_shots():
 def get_shot(sid):
     try:
         with open(_shot_path(sid), encoding="utf-8") as fh:
-            return json.load(fh)
+            s = json.load(fh)
     except OSError:
         return None
+    s.setdefault("orientation", "landscape")      # a shot saved before orientation existed
+    return s
 
 
 def save_shot(s, create=False):

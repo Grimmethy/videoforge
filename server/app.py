@@ -149,9 +149,11 @@ def gpu_state():
 
 @app.route("/api/options")
 def options():
-    return jsonify({"backends": {k: {"label": v["label"], "width": v["width"], "height": v["height"], "fps": v["fps"], "steps": v["steps"]}
+    return jsonify({"backends": {k: {"label": v["label"], "width": v["width"], "height": v["height"], "fps": v["fps"], "steps": v["steps"],
+                                     "sizes": {o: list(workflows.size_for(k, o)) for o in workflows.ORIENTATIONS}}
                                  for k, v in workflows.BACKENDS.items()},
-                    "default_backend": store.DEFAULT_BACKEND, "negative": workflows.NEGATIVE})
+                    "default_backend": store.DEFAULT_BACKEND, "orientations": list(workflows.ORIENTATIONS), "default_orientation": "landscape",
+                    "negative": workflows.NEGATIVE})
 
 
 @app.route("/api/shots", methods=["GET", "POST"])

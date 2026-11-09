@@ -31,7 +31,7 @@ def resolve(shot_id, overrides=None):
     shot = store.get_shot(shot_id)
     if not shot:
         raise RenderError("unknown shot")
-    p = store.clean_shot({k: v for k, v in (overrides or {}).items() if k in ("prompt", "negative", "backend", "seconds", "seed", "still")}, shot)
+    p = store.clean_shot({k: v for k, v in (overrides or {}).items() if k in ("prompt", "negative", "backend", "orientation", "seconds", "seed", "still")}, shot)
     if not p["still"]:
         raise RenderError("this shot has no still image yet")
     if not p["prompt"]:
@@ -91,7 +91,7 @@ def _run(job):
     _holding = True
     job["step"] = "uploading the still…"
     img = comfy.upload_image(p["still"])
-    graph = workflows.build(p["backend"], img, p["prompt"], seconds=p["seconds"], seed=seed,
+    graph = workflows.build(p["backend"], img, p["prompt"], seconds=p["seconds"], seed=seed, orientation=p["orientation"],
                             negative=p["negative"] or workflows.NEGATIVE, prefix="videoforge/%s" % job["shot"])
     pid = comfy.queue(graph)
     job["step"] = "rendering (%s)…" % workflows.BACKENDS[p["backend"]]["label"]
@@ -112,9 +112,11 @@ def _run(job):
     os.makedirs(store.clips_dir(job["shot"]), exist_ok=True)
     comfy.fetch_output(hist, store.clip_path(job["shot"], cid))
     be = workflows.BACKENDS[p["backend"]]
+    width, height = workflows.size_for(p["backend"], p["orientation"])    # the size this render really used, not the backend's landscape default
     store.save_clip(job["shot"], cid, {"shot": job["shot"], "backend": p["backend"], "seed": seed, "seconds": p["seconds"],
                                        "prompt": p["prompt"], "negative": p["negative"] or workflows.NEGATIVE, "still": p["still"],
-                                       "render_s": int(time.time() - t0), "width": be["width"], "height": be["height"], "fps": be["fps"]})
+                                       "render_s": int(time.time() - t0), "width": width, "height": height, "fps": be["fps"],
+                                       "orientation": p["orientation"]})
     job.update(status="done", step="done", clip=cid, elapsed_s=int(time.time() - t0))
 
 
