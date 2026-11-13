@@ -63,7 +63,7 @@ function renderEditor() {
         <textarea id="fNeg" class="neg" placeholder="${esc(o.negative)}">${esc(s.negative)}</textarea></details>
       <div class="row" style="margin-top:8px">
         <label class="f">Model<select id="fBackend">${Object.entries(o.backends).map(([k, v]) => `<option value="${k}" ${k === s.backend ? 'selected' : ''}>${esc(v.label)}  (${ETA[k] || ''})</option>`).join('')}</select></label>
-        <label class="f">Orientation <span id="fSize" class="muted"></span><select id="fOrientation">${(o.orientations || ['landscape']).map(x => `<option value="${x}" ${x === (s.orientation || 'landscape') ? 'selected' : ''}>${x === 'portrait' ? 'Portrait (9:16, Reels)' : 'Landscape'}</option>`).join('')}</select></label>
+        <label class="f">Orientation <span id="fSize" class="muted"></span><select id="fOrientation">${(o.orientations || ['landscape']).map(x => `<option value="${x}" ${x === (s.orientation || 'landscape') ? 'selected' : ''}>${x === 'portrait' ? 'Portrait' : 'Landscape'}</option>`).join('')}</select></label>
         <label class="f">Seconds<input id="fSeconds" type="number" min="1" max="8" step="0.5" value="${s.seconds}"></label>
         <label class="f">Seed (blank = random) <span><input id="fSeed" type="number" value="${s.seed ?? ''}" style="width:100%"></span></label>
       </div>
@@ -106,12 +106,12 @@ function renderTakes() {
   S.shownClips = sig;
   const be = k => (S.opts.backends[k] || {label: k}).label;
   $('takes').innerHTML = S.clips.map(c => `<div class="take"><video src="/api/shots/${esc(S.id)}/clips/${esc(c.id)}" controls preload="none" loop muted playsinline></video>
-    <div class="meta"><b>${esc(be(c.backend))}</b> · seed ${esc(c.seed)} · ${esc(c.seconds)}s${c.width && c.height ? ` · ${esc(c.width)}×${esc(c.height)}` : ''}<div class="muted">${c.render_s ? 'rendered in ' + Math.round(c.render_s / 60) + ' min · ' : ''}${new Date(c.mtime * 1000).toLocaleString()}</div>
+    <div class="meta"><b>${esc(be(c.backend))}</b> · seed ${esc(c.seed)} · ${esc(c.seconds)}s${c.width && c.height ? ` · ${esc(c.width)}×${esc(c.height)}` : ''}${c.orientation ? ` · ${esc(c.orientation)}` : ''}<div class="muted">${c.render_s ? 'rendered in ' + Math.round(c.render_s / 60) + ' min · ' : ''}${new Date(c.mtime * 1000).toLocaleString()}</div>
       <details><summary class="muted">Prompt used</summary><pre>${esc(c.prompt)}</pre></details>
       <div class="bar"><button class="small" data-use="${esc(c.id)}" title="Copy this take's prompt, model and seed into the boxes">Use this prompt</button><button class="small" data-del="${esc(c.id)}">Delete</button></div></div></div>`).join('') || '<span class="muted">No takes yet.</span>';
   document.querySelectorAll('[data-use]').forEach(b => b.onclick = () => {
     const c = S.clips.find(x => x.id === b.dataset.use);
-    $('fPrompt').value = c.prompt; $('fNeg').value = c.negative === S.opts.negative ? '' : (c.negative || ''); $('fBackend').value = c.backend; $('fOrientation').value = c.orientation || 'landscape'; $('fSeconds').value = c.seconds; $('fSeed').value = c.seed;
+    $('fPrompt').value = c.prompt; $('fNeg').value = c.negative === S.opts.negative ? '' : (c.negative || ''); $('fBackend').value = c.backend; $('fOrientation').value = c.orientation || S.opts.default_orientation || 'landscape'; $('fSeconds').value = c.seconds; $('fSeed').value = c.seed;
     S.dirty = true; $('saveMsg').textContent = 'unsaved'; count(); showSize();
   });
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
