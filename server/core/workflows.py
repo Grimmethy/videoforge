@@ -34,6 +34,8 @@ ORIENTATIONS = ("landscape", "portrait")
 
 def size_for(backend, orientation="landscape"):
     """(width, height) a backend renders at in the given orientation."""
+    if backend not in BACKENDS:
+        raise ValueError("unknown backend %r (have: %s)" % (backend, ", ".join(BACKENDS)))
     if orientation not in ORIENTATIONS:
         raise ValueError("unknown orientation %r (have: %s)" % (orientation, ", ".join(ORIENTATIONS)))
     w, h = BACKENDS[backend]["width"], BACKENDS[backend]["height"]
