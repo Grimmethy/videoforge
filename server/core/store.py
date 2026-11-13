@@ -14,6 +14,7 @@ import threading
 import time
 
 from . import workflows
+from .workflows import ORIENTATIONS
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DATA = os.environ.get("VIDEOFORGE_DATA") or os.path.join(ROOT, "data")
@@ -59,8 +60,8 @@ def clean_shot(s, existing=None):
         raise StoreError("unknown backend %r (have: %s)" % (be, ", ".join(workflows.BACKENDS)))
     out["backend"] = be
     orientation = s.get("orientation") or "landscape"      # a shot saved before orientation existed reads as landscape
-    if orientation not in workflows.ORIENTATIONS:
-        raise StoreError("unknown orientation %r (have: %s)" % (orientation, ", ".join(workflows.ORIENTATIONS)))
+    if orientation not in ORIENTATIONS:
+        raise StoreError("unknown orientation %r (have: %s)" % (orientation, ", ".join(ORIENTATIONS)))
     out["orientation"] = orientation
     try:
         out["seconds"] = max(1.0, min(8.0, float(s.get("seconds") or 3)))
