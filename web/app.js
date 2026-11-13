@@ -106,7 +106,7 @@ function renderTakes() {
   S.shownClips = sig;
   const be = k => (S.opts.backends[k] || {label: k}).label;
   $('takes').innerHTML = S.clips.map(c => `<div class="take"><video src="/api/shots/${esc(S.id)}/clips/${esc(c.id)}" controls preload="none" loop muted playsinline></video>
-    <div class="meta"><b>${esc(be(c.backend))}</b> · seed ${esc(c.seed)} · ${esc(c.seconds)}s${c.width && c.height ? ` · ${esc(c.width)}×${esc(c.height)}` : ''}<div class="muted">${c.render_s ? 'rendered in ' + Math.round(c.render_s / 60) + ' min · ' : ''}${new Date(c.mtime * 1000).toLocaleString()}</div>
+    <div class="meta"><b>${esc(be(c.backend))}</b> · seed ${esc(c.seed)} · ${esc(c.seconds)}s${c.width && c.height ? ` · ${esc(c.width)}×${esc(c.height)}${c.orientation ? ' ' + esc(c.orientation) : ''}` : ''}<div class="muted">${c.render_s ? 'rendered in ' + Math.round(c.render_s / 60) + ' min · ' : ''}${new Date(c.mtime * 1000).toLocaleString()}</div>
       <details><summary class="muted">Prompt used</summary><pre>${esc(c.prompt)}</pre></details>
       <div class="bar"><button class="small" data-use="${esc(c.id)}" title="Copy this take's prompt, model and seed into the boxes">Use this prompt</button><button class="small" data-del="${esc(c.id)}">Delete</button></div></div></div>`).join('') || '<span class="muted">No takes yet.</span>';
   document.querySelectorAll('[data-use]').forEach(b => b.onclick = () => {

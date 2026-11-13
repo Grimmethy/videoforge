@@ -58,7 +58,9 @@ def clean_shot(s, existing=None):
     if be not in workflows.BACKENDS:
         raise StoreError("unknown backend %r (have: %s)" % (be, ", ".join(workflows.BACKENDS)))
     out["backend"] = be
-    orientation = s.get("orientation") or "landscape"      # a shot saved before orientation existed reads as landscape
+    orientation = s.get("orientation")
+    if orientation is None:      # a shot saved before orientation existed reads as landscape
+        orientation = "landscape"
     if orientation not in workflows.ORIENTATIONS:
         raise StoreError("unknown orientation %r (have: %s)" % (orientation, ", ".join(workflows.ORIENTATIONS)))
     out["orientation"] = orientation
