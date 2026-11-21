@@ -25,3 +25,16 @@ Introduce a single `validate_still_path(path)` function in `server/core/store.py
 
 Benefits:
 There is exactly one place to change when the set of allowed directories or image formats evolves, eliminating the risk of the two validation paths drifting apart. The `/api/stills/file` endpoint becomes a thin passthrough, reducing the surface area in `app.py` that a reviewer must audit for path-traversal issues. New contributors see a single, named function that documents the full policy, rather than reconstructing it from two separate helpers.
+
+### AC-7 · In-memory job state is process-local and lost on restart
+Strength: Strong
+Files: server/core/render.py, server/app.py
+
+Problem:
+The render module tracks active jobs in a module-level `_jobs` dictionary and queues them in a module-level `_q` queue, with a single daemon worker thread polling the queue. This state lives entirely in process memory. If the Flask process restarts (which happens during deployment, crashes, or manual restarts), all in-flight jobs are lost without notification to the client. The GPU session acquired by `gpu.acquire()` is also process-local, so a restart mid-render leaves the GPU in an unknown state.
+
+Solution:
+Persist job state to a lightweight local file so that jobs survive process restarts. On startup, the render module should reload any in-progress jobs and re-acquire GPU sessions where possible. The worker thread should periodically checkpoint job state to disk.
+
+Benefits:
+Jobs are no longer silently lost on restart. Operators can restart the server for updates without dropping render work. The GPU session management becomes more robust.
