@@ -179,6 +179,35 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.c.get("/api/stills/file?path=" + still("outside.png")).status_code, 404)   # tmp is not a root
         self.assertEqual(self.c.get("/api/stills/file").status_code, 404)
 
+    def test_symlinks_inside_a_root_are_served_and_escaping_symlinks_are_refused(self):
+        """Regression guard: _under_roots realpaths the candidate before the containment check, so a symlink
+        whose target stays inside an allowed root is served, and one whose target lies outside every root is
+        refused with its bytes never returned."""
+        root = os.path.join(_tmp, "stillroot")
+        os.makedirs(root, exist_ok=True)
+        inside = os.path.join(root, "inside.png")
+        Image.new("RGB", (8, 8), (1, 2, 3)).save(inside)
+        outside = still("escape-target.png")
+        link_in = os.path.join(root, "link_in.png")
+        link_out = os.path.join(root, "link_out.png")
+        for link, target in ((link_in, inside), (link_out, outside)):
+            if os.path.lexists(link):
+                os.remove(link)
+            os.symlink(target, link)
+        old = forge.STILL_ROOTS
+        forge.STILL_ROOTS = [os.path.realpath(root)]
+        try:
+            ok = self.c.get("/api/stills/file?path=" + link_in)
+            self.assertEqual(ok.status_code, 200)
+            with open(inside, "rb") as f:
+                self.assertEqual(ok.get_data(), f.read())
+            bad = self.c.get("/api/stills/file?path=" + link_out)
+            self.assertEqual(bad.status_code, 404)
+            with open(outside, "rb") as f:
+                self.assertNotIn(f.read(), bad.get_data())
+        finally:
+            forge.STILL_ROOTS = old
+
     def test_stills_logs_a_warning_when_storyforge_is_down_and_still_answers(self):
         old = forge.STORYFORGE_URL
         forge.STORYFORGE_URL = "http://127.0.0.1:9"      # nothing listens on the discard port
