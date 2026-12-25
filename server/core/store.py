@@ -69,7 +69,10 @@ def clean_shot(s, existing=None):
     except (TypeError, ValueError):
         raise StoreError("seconds and seed must be numbers")
     out["notes"] = str(s.get("notes") or "")[:2000]
-    out["created"] = int(s.get("created") or time.time())
+    try:
+        out["created"] = int(s.get("created") or time.time())
+    except (TypeError, ValueError):
+        raise StoreError("created must be a number")
     return out
 
 
@@ -103,6 +106,8 @@ def get_shot(sid):
 
 
 def save_shot(s, create=False):
+    if s is not None and not isinstance(s, dict):
+        raise StoreError("shot must be a JSON object")
     sid = (s or {}).get("id")
     cur = None if create else get_shot(sid)
     if not create and cur is None:

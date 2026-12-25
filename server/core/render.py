@@ -28,6 +28,8 @@ class RenderError(ValueError):
 
 def resolve(shot_id, overrides=None):
     """The exact parameters a render will use: the saved shot with the editor's unsaved values on top."""
+    if overrides is not None and not isinstance(overrides, dict):
+        raise RenderError("overrides must be a JSON object")
     shot = store.get_shot(shot_id)
     if not shot:
         raise RenderError("unknown shot")
