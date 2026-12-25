@@ -131,6 +131,16 @@ def _render_error(e):
     return jsonify({"error": str(e)}), 400
 
 
+def _json_object():
+    """The request body as a dict. An empty or unparseable body reads as {}; a JSON value that is not an object is a 400."""
+    b = request.get_json(silent=True)
+    if b is None:
+        return {}
+    if not isinstance(b, dict):
+        raise store.StoreError("request body must be a JSON object")
+    return b
+
+
 def _under_roots(path):
     rp = os.path.realpath(path)
     return any(rp == r or rp.startswith(r + os.sep) for r in STILL_ROOTS)
@@ -163,7 +173,7 @@ def options():
 def shots():
     if request.method == "GET":
         return jsonify([{**s, "clips": len(store.list_clips(s["id"]))} for s in store.list_shots()])
-    b = request.get_json(silent=True) or {}
+    b = _json_object()
     return jsonify(store.new_shot(str(b.get("title") or "New shot"), str(b.get("still") or ""), str(b.get("prompt") or "")))
 
 
@@ -173,7 +183,7 @@ def shot(sid):
         store.delete_shot(sid, with_clips=request.args.get("clips") == "1")
         return jsonify({"ok": True})
     if request.method == "PUT":
-        return jsonify(store.save_shot({**(request.get_json(silent=True) or {}), "id": sid}))
+        return jsonify(store.save_shot({**_json_object(), "id": sid}))
     s = store.get_shot(sid)
     return (jsonify({**s, "clips": store.list_clips(sid)}), 200) if s else (jsonify({"error": "not found"}), 404)
 
@@ -188,7 +198,7 @@ def shot_still(sid):
 
 @app.route("/api/shots/<sid>/render", methods=["POST"])
 def shot_render(sid):
-    return jsonify({"job_id": render.submit(sid, request.get_json(silent=True) or {})})
+    return jsonify({"job_id": render.submit(sid, _json_object())})
 
 
 @app.route("/api/jobs")
