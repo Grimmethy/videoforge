@@ -14,7 +14,7 @@ os.environ["VIDEOFORGE_OUT"] = os.path.join(_tmp, "output")
 from PIL import Image  # noqa: E402
 
 import app as forge  # noqa: E402
-from core import render  # noqa: E402
+from core import render, store  # noqa: E402
 
 
 def still(name="s.png"):
@@ -63,6 +63,21 @@ class InputValidationTest(unittest.TestCase):
             r = self.post_json("/api/shots/%s/render" % sid, [1])
             self.assertEqual(r.status_code, 400)
             start.assert_not_called()
+
+    def test_store_save_shot_rejects_non_object(self):
+        with self.assertRaises(store.StoreError) as ctx:
+            store.save_shot([1, 2])
+        self.assertIn("JSON object", str(ctx.exception))
+
+    def test_store_clean_shot_rejects_non_numeric_created(self):
+        with self.assertRaises(store.StoreError) as ctx:
+            store.clean_shot({"id": "clean-target", "created": "abc"})
+        self.assertIn("created", str(ctx.exception))
+
+    def test_render_resolve_rejects_non_object_overrides(self):
+        with self.assertRaises(render.RenderError) as ctx:
+            render.resolve("any-shot", [1])
+        self.assertIn("overrides must be a JSON object", str(ctx.exception))
 
 
 if __name__ == "__main__":
