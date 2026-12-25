@@ -6,7 +6,7 @@ Back to the [[doc/index/videoforge|repo map]].
 ## files
 
 - `Docs/ARCH_REVIEW_CANDIDATES.md` -- It lists two architecture review candidates with problems, solutions, and benefits.
-- `Docs/BACKLOG.md` -- The file lists video generation tasks with checkboxes, including pending items and completed features.
+- `Docs/BACKLOG.md` -- A backlog listing VideoForge features, prerequisites, routes, risks, and a shot editor with completion checkboxes.
 - `Docs/OBSERVABILITY_FIX_CANDIDATES.md` -- The file lists two observability fixes for silent exception handling in server/app.py and web/app.js.
 - `Docs/PRODUCT_SPEC.md` -- A stub product spec for VideoForge, a text and image to video plugin using Wan 2.1 with a planned Flask API on port 7438.
 - `Docs/REFERENCES.md` -- Lists six GitHub repositories as reference projects for VideoForge, explaining each one's relevance.
