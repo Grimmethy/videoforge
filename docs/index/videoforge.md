@@ -14,7 +14,7 @@
 - [[doc/index/videoforge-scripts|scripts/]] -- 1 file
 - [[doc/index/videoforge-server|server/]] -- 1 file
 - [[doc/index/videoforge-server-core|server/core/]] -- 6 files
-- [[doc/index/videoforge-test|test/]] -- 9 files
+- [[doc/index/videoforge-test|test/]] -- 10 files
 - [[doc/index/videoforge-test-fixtures|test/fixtures/]] -- 1 file
 - [[doc/index/videoforge-ui|ui/]] -- 1 file
 - [[doc/index/videoforge-web|web/]] -- 4 files
