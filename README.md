@@ -9,7 +9,7 @@ into longer shots is not built yet.
 ```
 ./run.sh            # http://127.0.0.1:7438 (creates .venv on first run)
 ```
-Needs a running ComfyUI (0.33 or newer, no extra nodes) with the Wan model files listed in `server/core/workflows.py`.
+Needs a running ComfyUI (we used 0.33, no extra nodes) with the Wan model files listed in `server/core/workflows.py`.
 Renders ask a GPU broker for the card first (`server/core/gpu.py`); it was built beside Agent Manager and has not been tried without it.
 StoryForge and SceneForge pictures are found when those repos sit beside this one, or through `STORYFORGE_OUT` and `SCENEFORGE_EXPORTS`.
 
