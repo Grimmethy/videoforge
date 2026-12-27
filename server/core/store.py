@@ -181,7 +181,9 @@ def delete_clip(sid, cid):
 
 # first run -----------------------------------------------------------------------------------------
 
-STILLS = "/media/model-cache/github/storyforge/StoryImages/enough/goat/"
+# The other Forge repos are looked for beside this one; STORYFORGE_OUT and SCENEFORGE_EXPORTS (server/app.py) override that.
+SIBLINGS = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+STILLS = os.path.join(SIBLINGS, "storyforge", "StoryImages", "enough", "goat", "")
 STYLE = "painterly watercolor storybook illustration, soft brush texture, gentle camera, smooth natural motion"
 SEED_SHOTS = [
     ("torch", "Torch lighting", "break_torch", "the peasant goat lifts a torch and it catches fire, the flame flickers and firelight dances across the face, "

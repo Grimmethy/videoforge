@@ -4,9 +4,9 @@ import sys
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
-from core import comfy, gpu, workflows  # noqa: E402
+from core import comfy, gpu, store, workflows  # noqa: E402
 
-STILLS = "/media/model-cache/github/storyforge/StoryImages/enough/goat/"
+STILLS = store.STILLS
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "output", "tests")
 STYLE = "painterly watercolor storybook illustration, soft brush texture, gentle camera, smooth natural motion"
 CLIPS = {

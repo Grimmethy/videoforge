@@ -6,3 +6,6 @@ output/
 node_modules/
 graphify-out/
 task-logs/
+
+# Your shots; the three examples are made on the first run.
+data/

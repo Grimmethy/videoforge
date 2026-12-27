@@ -114,9 +114,9 @@ def backlog():
 # shots, clips, renders -------------------------------------------------------------------------------
 
 STORYFORGE_URL = (os.environ.get("STORYFORGE_URL") or "http://localhost:7437").rstrip("/")
-SCENEFORGE_EXPORTS = os.environ.get("SCENEFORGE_EXPORTS") or "/media/model-cache/github/sceneforge/data/exports"
+SCENEFORGE_EXPORTS = os.environ.get("SCENEFORGE_EXPORTS") or os.path.join(store.SIBLINGS, "sceneforge", "data", "exports")
 STILL_ROOTS = [os.path.realpath(p) for p in (
-    os.environ.get("STORYFORGE_OUT") or "/media/model-cache/github/storyforge/StoryImages", SCENEFORGE_EXPORTS,
+    os.environ.get("STORYFORGE_OUT") or os.path.join(store.SIBLINGS, "storyforge", "StoryImages"), SCENEFORGE_EXPORTS,
     os.path.join(store.DATA, "stills"))]
 store.seed_first_run()
 
