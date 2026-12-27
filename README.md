@@ -10,7 +10,7 @@ into longer shots is not built yet.
 ./run.sh            # http://127.0.0.1:7438 (creates .venv on first run)
 ```
 Needs a running ComfyUI (we used 0.33, no extra nodes) with the Wan model files listed in `server/core/workflows.py`.
-Renders ask a GPU broker for the card first (`server/core/gpu.py`); it was built beside Agent Manager and has not been tried without it.
+Renders first reserve the graphics card through PromptForge, or a GPU broker set in `GPU_BROKER_URL` (`server/core/gpu.py`), so one of the two must be running.
 StoryForge and SceneForge pictures are found when those repos sit beside this one, or through `STORYFORGE_OUT` and `SCENEFORGE_EXPORTS`.
 
 ## What we measured (one RTX 3090, 24 GB, October 2026)
