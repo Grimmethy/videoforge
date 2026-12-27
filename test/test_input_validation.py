@@ -39,6 +39,11 @@ class InputValidationTest(unittest.TestCase):
             self.assertEqual(r.status_code, 400, body)
             self.assertIn("JSON object", r.get_json()["error"])
 
+    def test_shot_create_reports_exact_json_object_error(self):
+        r = self.post_json("/api/shots", [1, 2])
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.get_json(), {"error": "request body must be a JSON object"})
+
     def test_shot_update_rejects_non_object_body(self):
         made = self.post_json("/api/shots", {"title": "Put target"})
         self.assertEqual(made.status_code, 200)
