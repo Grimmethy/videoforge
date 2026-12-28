@@ -5,5 +5,5 @@ Back to the [[doc/index/videoforge|repo map]].
 
 ## files
 
-- `ui/videoforge-tab.js` -- It registers a plugin tab renderer that starts a VideoForge server and embeds it as an iframe.
+- `ui/videoforge-tab.js` -- A JavaScript file that registers a VideoForge dashboard tab, lazy-starts the local server, and embeds it as an iframe in the Agent Manager interface.
 <!-- wiki-index:end -->
