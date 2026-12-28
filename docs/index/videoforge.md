@@ -8,7 +8,7 @@
 ## Areas
 
 - [[doc/index/videoforge-root|./]] -- 7 files
-- [[doc/index/videoforge-docs|Docs/]] -- 6 files
+- [[doc/index/videoforge-docs|Docs/]] -- 7 files
 - [[doc/index/videoforge-docs-agents|docs/agents/]] -- 1 file
 - [[doc/index/videoforge-docs-index|docs/index/]] -- 1 file
 - [[doc/index/videoforge-scripts|scripts/]] -- 1 file
