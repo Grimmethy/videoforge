@@ -27,6 +27,8 @@ ComfyUI wrapper nodes for Wan with many extra features.
 
 Fast AI video generator for the GPU poor.
 
+License unresolved: the finding names both Tencent HY-WORLD 2.0 Community License and WanGP's license as possibly applying; compatibility is undetermined, and no code may be reused from this source until a person resolves it. See [LICENSE-REVIEW-wangp.md](LICENSE-REVIEW-wangp.md).
+
 **Why it matters here:** Memory-saving tricks and presets for running Wan on consumer cards: relevant to our 24 GB shared GPU.
 
 ### [Lightricks/ComfyUI-LTXVideo](https://github.com/Lightricks/ComfyUI-LTXVideo)
